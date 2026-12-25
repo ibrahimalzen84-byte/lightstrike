@@ -145,3 +145,16 @@ th { color:var(--dim); font-size:13px; }
 #netStatus { position:fixed; z-index:30; top:38px; left:50%; transform:translateX(-50%); background:var(--red); color:#fff; padding:6px 14px; font-weight:700; font-size:13px; white-space:nowrap; }
 #toast { position:fixed; z-index:30; left:50%; bottom:28px; transform:translateX(-50%); width:max-content; max-width:92vw; background:#222b24; border:1px solid var(--accent); padding:9px 16px; text-align:center; font-size:14px; }
 @media (max-height:420px) { #home h1 { font-size:30px; } #home .sub { margin-bottom:4px; } .big { padding:8px 22px; } #weapon { width:30vw; } }
+
+/* ─── قفل الهدف وإعادة المسح ─── */
+#btnRescan { left:var(--safe-l); bottom:calc(var(--safe-b) + 132px); width:62px; height:62px; font-size:11px; border-color:var(--accent); }
+#bodyBadge { position:absolute; z-index:3; left:50%; top:32px; transform:translateX(-50%); font-size:11px; font-weight:700; padding:1px 9px; background:#000a; white-space:nowrap; }
+#bodyBadge.ready { color:var(--ok); } #bodyBadge.loading { color:var(--accent); } #bodyBadge.fallback { color:var(--red); border-color:var(--red); }
+#game[data-mode=scan] #btnRescan, #game.dead #btnRescan { display:none; }
+#game[data-mode=match].rescan #tools { display:flex; left:50%; transform:translateX(-50%); bottom:calc(var(--safe-b) + 46px); }
+#game[data-mode=match].rescan #scanPanel { display:block; }
+#game.rescan #btnFire, #game.rescan #btnReload, #game.rescan #weapon { display:none; }
+#game.rescan #enemyLabel { display:none; }
+#game.rescan #btnCapture, #game[data-mode=training] #btnCapture { font-weight:800; background:var(--accent); color:#000; white-space:nowrap; }
+#game.rescan #btnCapture { font-size:17px; padding:12px 24px; }
+#results table { font-size:13px; } #results th, #results td { padding:4px 8px; }

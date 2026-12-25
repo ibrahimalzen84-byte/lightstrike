@@ -148,8 +148,7 @@
     $('btnStart').hidden = !isHost;
     $('btnStart').disabled = !!why;
     $('lobbyHint').textContent = why || (isHost ? 'الكل جاهز — ابدأ' : 'بانتظار المضيف');
-    if (me.color >= 0) $('wearHint').textContent = `ارتدِ على صدرك شيئاً لونه ${COLORS[me.color].name} فاقعاً (قميص، سترة، ورقة كبيرة).`;
-    else $('wearHint').textContent = 'اختر لونك، ثم ارتدِ هذا اللون على صدرك.';
+    $('wearHint').textContent = 'اللون لتمييزك على الشاشة فقط. البس ما تشاء، ويُفضّل أن تختلف ملابس اللاعبين عن بعضهم.';
   }
 
   function results(s, isHost) {
@@ -158,20 +157,29 @@
     const t = $('scores');
     t.textContent = '';
     const head = el('tr');
-    ['اللاعب', 'إسقاطات', 'الضرر', 'الصحة'].forEach(h => head.appendChild(el('th', '', h)));
+    ['اللاعب', 'الانتصارات', 'مجموع الإسقاطات', 'مجموع الضرر', 'هذه الجولة', 'الاستعداد'].forEach(h => head.appendChild(el('th', '', h)));
     t.appendChild(head);
-    Room.list(s).sort((a, b) => b.kills - a.kills || b.dmg - a.dmg).forEach(p => {
+    const players = Room.list(s);
+    players.slice().sort((a, b) => b.wins - a.wins || b.totalKills - a.totalKills || b.totalDmg - a.totalDmg).forEach(p => {
       const tr = el('tr');
-      [p.name, p.kills, p.dmg, p.hp].forEach(v => tr.appendChild(el('td', '', v)));
+      [p.name, p.wins, p.totalKills, p.totalDmg, p.kills, p.ready ? '✓ جاهز' : '…'].forEach(v => tr.appendChild(el('td', '', v)));
       if (p.color >= 0) tr.firstChild.style.color = COLORS[p.color].hex;
       t.appendChild(tr);
     });
+    const me = s.players[session.id];
+    const why = Room.startProblem(s) || (Room.unscanned(s).length ? 'يلزم مسح جديد، عودوا للوبي' : '');
+    $('nextReady').textContent = `انتهت الجولة ${s.match} · جاهز ${players.filter(p => p.ready).length}/${players.length}`;
+    $('btnReadyNext').textContent = me.ready ? 'إلغاء الاستعداد' : 'جاهز للجولة التالية';
+    $('btnReadyNext').classList.toggle('on', me.ready);
+    $('btnNext').hidden = !isHost;
+    $('btnNext').disabled = !!why;
     $('btnAgain').hidden = !isHost;
-    $('againHint').textContent = isHost ? '' : 'بانتظار المضيف لإعادة اللوبي';
+    $('againHint').textContent = why || (isHost ? 'الكل جاهز — ابدأ' : 'بانتظار المضيف');
   }
 
   function init() {
     Game.init();
+    Body.load();   // في الخلفية، لا يؤخر التدريب
     try { $('name').value = localStorage.getItem('ls_name') || ''; } catch (e) {}
     const invited = new URLSearchParams(location.search).get('room');
     if (invited) $('code').value = invited.toUpperCase().slice(0, 5);
@@ -188,6 +196,8 @@
     $('btnLeave2').onclick = () => home();
     $('btnReady').onclick = () => { unlock(); send({ type: 'ready', v: !session.state.players[session.id].ready }); };
     $('btnStart').onclick = () => { unlock(); send({ type: 'start' }); };
+    $('btnReadyNext').onclick = () => { unlock(); send({ type: 'ready', v: !session.state.players[session.id].ready }); };
+    $('btnNext').onclick = () => { unlock(); send({ type: 'next' }); };
     $('btnAgain').onclick = () => send({ type: 'lobby' });
     document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => send({ type: 'mode', m: b.dataset.mode }));
     $('btnShare').onclick = async () => {

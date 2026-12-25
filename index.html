@@ -56,8 +56,11 @@
 <section id="results" class="screen menu" hidden>
   <h2 id="winner"></h2>
   <table id="scores"></table>
+  <div id="nextReady" class="note"></div>
   <div class="btns">
-    <button id="btnAgain" class="big primary">العودة للوبي</button>
+    <button id="btnReadyNext" class="big">جاهز للجولة التالية</button>
+    <button id="btnNext" class="big primary">بدء الجولة التالية</button>
+    <button id="btnAgain" class="big">العودة للوبي</button>
     <button id="btnLeave2" class="big">خروج</button>
   </div>
   <p id="againHint" class="note"></p>
@@ -100,8 +103,11 @@
   <button id="btnAim" class="pad">AIM</button>
   <button id="btnReload" class="pad">RELOAD</button>
 
+  <button id="btnRescan" class="pad">RE-SCAN</button>
+  <button id="bodyBadge" dir="rtl">BODY …</button>
+
   <div id="tools" dir="rtl">
-    <button id="btnCapture">التقاط لون</button>
+    <button id="btnCapture">LOCK TARGET</button>
     <label id="enemyLabel"><input type="checkbox" id="enemyFire" checked> العدو يرد</label>
   </div>
   <div id="scanPanel" dir="rtl">
@@ -127,6 +133,7 @@
 <script src="js/net.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/vision.js"></script>
+<script src="js/body.js"></script>
 <script src="js/game.js"></script>
 <script src="js/ui.js"></script>
 </body>

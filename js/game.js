@@ -7,12 +7,12 @@
 
   let mode = null;               // 'training' | 'scan' | 'match'
   let state = null, myId = '', send = () => {};
-  let raf = 0, last = 0, lastTrack = 0, boxes = [];
+  let raf = 0, last = 0;
   const gun = { ammo: MAG, heat: 0, hot: false, reloadUntil: 0, nextShot: 0, firing: false, aim: false, kick: 0, spread: 0, tink: 0 };
   let seenEvent = 0, countdownEnd = 0, lastBeep = 0, dmgDirs = [];
   // التدريب
-  let targets = [], tHp = MAX_HP, tKills = 0, enemyFire = 0, realSig = null;
-  let scanPick = null, mySigs = {}, scanWarn = '';
+  let targets = [], tHp = MAX_HP, tKills = 0, enemyFire = 0, realViews = [];
+  let scanPick = null, mySigs = {}, rescan = false, locking = false;
 
   const zoom = () => gun.aim ? 1.6 : 1;
 
@@ -46,7 +46,7 @@
   }
 
   /* ───── السلاح ───── */
-  const busy = now => now < gun.reloadUntil || gun.hot || (mode === 'match' && (now < countdownEnd || !me() || !me().alive));
+  const busy = now => rescan || now < gun.reloadUntil || gun.hot || (mode === 'match' && (now < countdownEnd || !me() || !me().alive));
   const me = () => state && state.players[myId];
 
   function reload() {
@@ -86,7 +86,7 @@
   function resolve(nx, ny) {
     if (mode === 'training') return resolveTraining(nx, ny);
     if (mode !== 'match') return;
-    const hit = Vision.shoot(nx, ny, zoom(), candidates());
+    const hit = Body.shoot(nx, ny, zoom());
     if (!hit) return;
     const t = state.players[hit.id];
     if (!t || !t.alive) return;
@@ -96,13 +96,11 @@
     send({ type: 'hit', target: hit.id, dmg: hit.precise ? 40 : 25, bearing: s.ok && s.absolute ? s.heading : null });
   }
 
-  // توقيع كل لاعب: مسحي أنا أولاً (نفس الكاميرا)، وإلا مسح أي لاعب آخر
-  function sigFor(id) {
-    const all = state.scans[id] || {};
-    return mySigs[id] || all[myId] || Object.values(all)[0];
-  }
+  // زوايا كل لاعب: ما مسحته أنا (نفس الكاميرا) + ما في الغرفة
+  const viewsOf = id => (mySigs[id] || []).concat((state.scans[id] || {}).views || []);
+  // الجميع مرشحون (الزملاء والساقطون أيضاً) حتى لا يُحسب أحدهم خصماً آخر
   function candidates() {
-    return Room.list(state).filter(p => p.id !== myId && p.alive && sigFor(p.id)).map(p => ({ id: p.id, sig: sigFor(p.id) }));
+    return Room.list(state).filter(p => p.id !== myId).map(p => ({ id: p.id, views: viewsOf(p.id) })).filter(c => c.views.length);
   }
 
   /* ───── التدريب ───── */
@@ -127,8 +125,8 @@
 
   function resolveTraining(nx, ny) {
     const x = nx * innerWidth, y = ny * innerHeight;
-    if (realSig) {
-      const hit = Vision.shoot(nx, ny, zoom(), [{ id: 'real', sig: realSig }]);
+    if (realViews.length) {
+      const hit = Body.shoot(nx, ny, zoom());
       if (hit) { hitmarker(hit.precise, false); banner(hit.precise ? 'إصابة دقيقة 40' : 'إصابة 25', 600); return; }
     }
     for (const t of targets) {
@@ -185,9 +183,10 @@
     ctx.beginPath(); ctx.moveTo(x + side * 14, y); ctx.lineTo(x - side * 8, y - 16); ctx.lineTo(x - side * 8, y + 16); ctx.fill();
   }
 
-  /* ───── المسح ───── */
+  /* ───── المسح وإعادة المسح (قفل يدوي) ───── */
   function renderScan() {
-    const others = Room.list(state).filter(p => p.id !== myId);
+    const teamMate = p => state.mode === 'teams' && me() && p.team === me().team;
+    const others = Room.list(state).filter(p => p.id !== myId && (!rescan || (p.alive && !teamMate(p))));
     if (!others.some(p => p.id === scanPick)) scanPick = (others.find(p => !mySigs[p.id]) || others[0] || {}).id;
     const box = $('scanList');
     box.textContent = '';
@@ -195,40 +194,69 @@
       const b = document.createElement('button');
       b.className = 'chip' + (p.id === scanPick ? ' on' : '');
       b.style.setProperty('--c', COLORS[p.color].hex);
-      const done = Object.keys(state.scans[p.id] || {}).length;
-      b.textContent = `${p.name} ${mySigs[p.id] ? '✓' : done ? '◐' : ''}`;
-      b.onclick = () => { scanPick = p.id; scanWarn = ''; renderScan(); };
+      const done = ((state.scans[p.id] || {}).views || []).length;
+      b.textContent = `${p.name} ${mySigs[p.id] ? '✓' + mySigs[p.id].length : done ? '◐' : ''}`;
+      b.onclick = () => { scanPick = p.id; renderScan(); };
       box.appendChild(b);
     });
     const missing = Room.unscanned(state);
     const isHost = state.host === myId;
-    $('scanStatus').textContent = missing.length ? 'لم يُمسح بعد: ' + missing.map(p => p.name).join('، ')
+    $('scanStatus').textContent = rescan ? 'اختر الخصم ووجّه العلامة عليه ثم LOCK (يستبدل مسحه القديم)'
+      : missing.length ? 'لم يُمسح بعد: ' + missing.map(p => p.name).join('، ')
       : isHost ? 'اكتمل المسح — ابدأ القتال' : 'اكتمل المسح — بانتظار المضيف';
-    $('btnFight').hidden = !isHost;
+    $('btnFight').hidden = !isHost || rescan;
     $('btnFight').disabled = missing.length > 0;
   }
 
-  function capture() {
-    const got = Vision.sample(zoom());
-    if (got.error) { banner(got.error, 2500); Sound.beep(220); return; }
-    if (mode === 'training') {
-      realSig = got; banner('تم حفظ اللون — أطلق على الغرض نفسه', 2500); Sound.beep(900); return;
-    }
-    const p = state.players[scanPick];
-    if (!p) return;
-    if (Vision.hueDiff(got.h, COLORS[p.color].hue) > 30 && scanWarn !== p.id) {
-      scanWarn = p.id;
-      banner(`اللون لا يبدو ${COLORS[p.color].name}. اضغط "التقاط" ثانية للحفظ رغم ذلك`, 3500);
-      Sound.beep(300);
+  function setRescan(on) {
+    rescan = on; gun.firing = false; scanPick = null;
+    $('game').classList.toggle('rescan', on);
+    $('btnRescan').textContent = on ? 'إغلاق ✕' : 'RE-SCAN';
+    if (on) renderScan();
+    else if (mode === 'training') banner('');
+  }
+
+  async function lockTarget() {
+    if (locking) return;
+    const training = mode === 'training', p = !training && state.players[scanPick];
+    if (!training && !p) return;
+    const was = mode, wasRescan = rescan;
+    locking = true;
+    banner('جارٍ المسح… ثبّت العلامة على الشخص');
+    const got = await Body.lock(zoom());
+    locking = false;
+    if (mode !== was || rescan !== wasRescan) return;
+    if (got.error) { banner(got.error, 3000); Sound.beep(220); return; }
+    Sound.beep(1000);
+    if (training) {
+      realViews = realViews.concat(got.sig).slice(-Body.VIEWS);
+      banner('تم قفل الشخص ✓ أطلق عليه', 2500);
       return;
     }
-    scanWarn = '';
-    mySigs[p.id] = got;
-    send({ type: 'scan', target: p.id, sig: got });
-    banner(`تم مسح ${p.name} ✓`, 1200);
-    Sound.beep(1000);
-    scanPick = null;
-    renderScan();
+    const twin = Room.list(state).find(o => o.id !== myId && o.id !== p.id && viewsOf(o.id).some(v => Body.similarity(got.sig, v) > 0.85));
+    mySigs[p.id] = (wasRescan ? [] : mySigs[p.id] || []).concat(got.sig).slice(-Body.VIEWS);
+    send({ type: 'scan', target: p.id, sig: got.sig, reset: wasRescan });
+    if (wasRescan) setRescan(false); else renderScan();
+    banner(twin ? `تنبيه: مظهر ${p.name} يشبه ${twin.name} وقد يختلطان. غيّر أحدهما قطعة ملابس`
+      : wasRescan ? `🔒 تم تحديث ${p.name}`
+      : `🔒 ${p.name} (${mySigs[p.id].length}/${Body.VIEWS}) — ليستدِر ثم LOCK لزاوية أخرى`, twin ? 4500 : 3000);
+  }
+
+  function drawBodies(ctx, W, H) {
+    for (const b of Body.outlines(zoom())) {
+      ctx.strokeStyle = b.aimed ? '#5be35b' : '#ffffff88';
+      ctx.lineWidth = b.aimed ? 3 : 1.5;
+      ctx.beginPath();
+      b.torso.forEach((q, i) => ctx[i ? 'lineTo' : 'moveTo'](q.x * W, q.y * H));
+      ctx.closePath(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(b.head.x * W, b.head.y * H, b.head.r * H, 0, 7); ctx.stroke();
+    }
+  }
+
+  function bodyBadge() {
+    const st = Body.status;
+    $('bodyBadge').textContent = st === 'ready' ? 'BODY ✓' : st === 'loading' ? 'BODY … تحميل' : 'BODY ✕ تعذر التحميل — اضغط للإعادة';
+    $('bodyBadge').className = st;
   }
 
   /* ───── حلقة الرسم ───── */
@@ -248,13 +276,14 @@
     ctx.clearRect(0, 0, cv.width, cv.height);
 
     if (mode === 'training') training(now, ctx);
+    // الكشف أثقل في التدريب فيعمل ببطء ما لم يُقفل هدف حقيقي
+    Body.setTargets(mode === 'match' ? candidates()
+      : mode === 'training' && realViews.length ? [{ id: 'real', views: realViews }] : []);
+    Body.update(zoom(), mode === 'training' && !realViews.length ? 350 : 0);
+    if (mode === 'scan' || rescan || (mode === 'training' && !realViews.length)) drawBodies(ctx, cv.width, cv.height);
+    bodyBadge();
 
-    if (now - lastTrack > 120) {
-      lastTrack = now;
-      const c = mode === 'match' ? candidates()
-        : mode === 'training' && realSig ? [{ id: 'real', sig: realSig }] : [];
-      boxes = Vision.track(zoom(), c);
-    }
+    const boxes = mode === 'scan' ? [] : Body.track(zoom());
     for (const b of boxes) {
       const p = state && state.players[b.id];
       const ally = mode === 'match' && p && state.mode === 'teams' && me() && p.team === me().team;
@@ -324,6 +353,7 @@
 
   /* ───── دخول/خروج الأطوار ───── */
   function resetGun() {
+    setRescan(false);
     Object.assign(gun, { ammo: MAG, heat: 0, hot: false, reloadUntil: 0, nextShot: 0, firing: false, aim: false, kick: 0 });
     $('game').classList.remove('aiming', 'dead');
     $('cam').style.transform = '';
@@ -340,19 +370,19 @@
     if (mode === next) return;
     mode = next;
     resetGun();
-    boxes = []; dmgDirs = [];
+    dmgDirs = [];
     $('feed').textContent = ''; banner('');
     $('blood').classList.remove('show');
     $('game').dataset.mode = next;
     if (next === 'training') {
-      tHp = MAX_HP; tKills = 0; realSig = null;
+      tHp = MAX_HP; tKills = 0; realViews = [];
       targets = [0, 1, 2].map(spawn);
       enemyFire = performance.now() + 5000;
-      banner('أطلق على الأهداف. للتجربة على غرض ملوّن حقيقي اضغط "التقاط لون"', 3500);
+      banner('أطلق على الأهداف. للتجربة على شخص حقيقي وجّه العلامة على جذعه ثم LOCK TARGET', 4000);
       setTimeout(() => { if (mode === 'training' && Vision.sensor.ok) targets = [0, 1, 2].map(spawn); }, 700);
     }
     if (next === 'match') { countdownEnd = performance.now() + 5000; lastBeep = 0; }
-    if (next === 'scan') banner('وجّه العلامة على صدر اللاعب المحدد ثم اضغط "التقاط"', 4000);
+    if (next === 'scan') banner('وجّه العلامة على اللاعب المحدد واضغط LOCK TARGET، من الأمام ثم من الخلف', 4000);
     camera();
     cancelAnimationFrame(raf);
     last = performance.now();
@@ -372,7 +402,7 @@
     if (fresh) seenEvent = s.seq;
     state = s; myId = id; send = dispatch;
     if (s.phase === 'scan') { enter('scan'); renderScan(); }
-    if (s.phase === 'playing') enter('match');
+    if (s.phase === 'playing') { enter('match'); if (rescan) renderScan(); }
     for (const e of s.events) {
       if (e.n <= seenEvent || mode !== 'match') continue;
       if (e.type === 'hit' && e.to === myId) hurt(e.bearing);
@@ -387,7 +417,7 @@
     const p = me();
     const dead = mode === 'match' && p && !p.alive;
     $('game').classList.toggle('dead', !!dead);
-    if (dead) { gun.firing = false; banner('تم إسقاطك — أنت الآن مشاهد'); }
+    if (dead) { if (rescan) setRescan(false); gun.firing = false; banner('تم إسقاطك — أنت الآن مشاهد'); }
   }
 
   /* ───── التحكم باللمس ───── */
@@ -409,7 +439,12 @@
       $('btnAim').classList.toggle('on', gun.aim);
       $('cam').style.transform = gun.aim ? 'scale(1.6)' : '';
     });
-    press($('btnCapture'), capture);
+    press($('btnCapture'), lockTarget);
+    press($('btnRescan'), () => {
+      if (mode === 'training') { realViews = []; banner('أُلغي القفل. وجّه على الشخص ثم LOCK TARGET', 2500); }
+      else if (mode === 'match' && me() && me().alive) setRescan(!rescan);
+    });
+    $('bodyBadge').onclick = () => { if (Body.status === 'fallback') Body.load(); };
     $('btnFight').onclick = () => send({ type: 'fight' });
     $('btnCamRetry').onclick = camera;
     // اختصارات لتجربة اللعبة على الحاسوب

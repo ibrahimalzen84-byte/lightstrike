@@ -13,5 +13,9 @@ window.CONFIG = {
   },
 
   // اختياري: خوادم STUN/TURN خاصة بك لـ PeerJS (اتركها null لاستخدام الافتراضي)
-  iceServers: null
+  iceServers: null,
+
+  // اختياري: عناوين بديلة لمكتبة ونموذج كشف الجسم (null = الافتراضي من CDN)
+  // مثال: { bundle: ['./vendor/vision_bundle.mjs'], wasm: ['./vendor/wasm'], model: './vendor/full.task', liteModel: './vendor/lite.task' }
+  body: null
 };

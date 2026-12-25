@@ -35,6 +35,9 @@
     return '';
   }
 
+  // بصمة المظهر: 28 عدداً للجذع، ومثلها للساقين أو null
+  const isHist = a => Array.isArray(a) && a.length === 28 && a.every(x => Number.isInteger(x) && x >= 0 && x <= 1000);
+
   const unscanned = s => list(s).filter(p => !s.scans[p.id]);
 
   function settle(s) {
@@ -52,6 +55,11 @@
         s.winner = !alive.length ? 'تعادل'
           : s.mode === 'teams' ? (alive[0].team === 0 ? 'الفريق ألفا' : 'الفريق برافو')
           : alive[0].name;
+        // ترحيل نقاط الجولة إلى المجموع
+        p.forEach(x => {
+          x.ready = false; x.totalKills += x.kills; x.totalDmg += x.dmg;
+          if (alive.length && (s.mode === 'teams' ? x.team === alive[0].team : x === alive[0])) x.wins++;
+        });
       }
     }
     return s;
@@ -66,7 +74,7 @@
 
   function addPlayer(s, id, name) {
     s.players[id] = { id, name: String(name || 'لاعب').slice(0, 14), color: -1, team: -1,
-      ready: false, hp: MAX_HP, alive: true, kills: 0, dmg: 0, joined: ++s.seq };
+      ready: false, hp: MAX_HP, alive: true, kills: 0, dmg: 0, wins: 0, totalKills: 0, totalDmg: 0, joined: ++s.seq };
   }
 
   // يعيد حالة جديدة، أو {error} إذا رُفض الإجراء
@@ -102,7 +110,7 @@
         me.color = a.c; me.ready = false; break;
       }
       case 'ready':
-        if (s.phase !== 'lobby') return no('');
+        if (s.phase !== 'lobby' && s.phase !== 'results') return no('');
         if (me.color < 0) return no('اختر لوناً أولاً');
         me.ready = !!a.v; break;
       case 'mode':
@@ -123,9 +131,22 @@
         if (why) return no(why);
         s.phase = 'scan'; s.scans = {}; s.winner = ''; break;
       }
+      case 'next': {                       // جولة جديدة بنفس المسح
+        if (!isHost || s.phase !== 'results') return no('المضيف فقط');
+        const why = startProblem(s) || (unscanned(s).length ? 'يلزم مسح جديد، عودوا للوبي' : '');
+        if (why) return no(why);
+        s.phase = 'playing'; s.match++; s.winner = '';
+        list(s).forEach(p => { p.hp = MAX_HP; p.alive = true; p.kills = 0; p.dmg = 0; p.ready = false; });
+        break;
+      }
       case 'scan': {
-        if (s.phase !== 'scan' || !s.players[a.target] || a.target === from) return no('');
-        (s.scans[a.target] = s.scans[a.target] || {})[from] = { h: +a.sig.h, s: +a.sig.s, v: +a.sig.v };
+        // المسح الأولي، أو إعادة المسح أثناء القتال (للأحياء فقط)
+        if (!(s.phase === 'scan' || (s.phase === 'playing' && me.alive)) || !s.players[a.target] || a.target === from) return no('');
+        const sig = a.sig || {};
+        if (!isHist(sig.t) || (sig.l && !isHist(sig.l))) return no('بصمة غير صالحة، حدّث الصفحة');
+        // حتى 4 زوايا لكل لاعب؛ إعادة المسح تبدأ من جديد
+        const views = !a.reset && s.scans[a.target] ? s.scans[a.target].views : [];
+        s.scans[a.target] = { views: views.concat({ t: sig.t, l: sig.l || null }).slice(-4) };
         break;
       }
       case 'fight':
