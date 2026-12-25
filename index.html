@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b0e0c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>LightStrike AR</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<section id="home" class="screen menu">
+  <h1>LIGHT<span>STRIKE</span> AR</h1>
+  <p class="sub">معركة واقعية بكاميرا هاتفك — بدون حساب</p>
+  <input id="name" maxlength="14" placeholder="اسمك" autocomplete="nickname">
+  <div class="btns">
+    <button id="btnTraining" class="big">تدريب</button>
+    <button id="btnHost" class="big primary">إنشاء غرفة</button>
+  </div>
+  <div class="join">
+    <input id="code" maxlength="5" placeholder="رمز الغرفة" autocapitalize="characters" autocomplete="off" dir="ltr">
+    <button id="btnJoin" class="big">انضمام</button>
+  </div>
+  <p class="note">العب في مكان آمن، وانتبه لخطواتك ولمن حولك.</p>
+</section>
+
+<section id="lobby" class="screen menu" hidden>
+  <header>
+    <button id="btnLeave" class="ghost">خروج</button>
+    <div class="codebox"><small>رمز الغرفة</small><strong id="roomCode" dir="ltr"></strong></div>
+    <button id="btnShare" class="ghost">مشاركة الرابط</button>
+  </header>
+  <p id="hostBadge" class="sub"></p>
+  <div class="cols">
+    <div>
+      <div id="colors"></div>
+      <p id="wearHint" class="note"></p>
+    </div>
+    <div>
+      <div class="modes">
+        <button data-mode="ffa">الكل ضد الكل</button>
+        <button data-mode="teams">فريقان</button>
+      </div>
+      <div id="roster"></div>
+    </div>
+  </div>
+  <footer>
+    <button id="btnReady" class="big">جاهز</button>
+    <button id="btnStart" class="big primary">بدء</button>
+    <span id="lobbyHint" class="note"></span>
+  </footer>
+</section>
+
+<section id="results" class="screen menu" hidden>
+  <h2 id="winner"></h2>
+  <table id="scores"></table>
+  <div id="nextReady" class="note"></div>
+  <div class="btns">
+    <button id="btnReadyNext" class="big">جاهز للجولة التالية</button>
+    <button id="btnNext" class="big primary">بدء الجولة التالية</button>
+    <button id="btnAgain" class="big">العودة للوبي</button>
+    <button id="btnLeave2" class="big">خروج</button>
+  </div>
+  <p id="againHint" class="note"></p>
+</section>
+
+<section id="game" class="screen" hidden dir="ltr">
+  <video id="cam" playsinline muted autoplay></video>
+  <canvas id="overlay"></canvas>
+  <div id="fx"></div>
+  <div id="blood"></div>
+
+  <svg id="weapon" viewBox="0 0 300 180" aria-hidden="true">
+    <path d="M10 28h14v-9h10v9h70v10h-70v4H10z" fill="#1b1f1c"/>
+    <path d="M86 24h86l8 10h40l10-8h26l40 70v60h-40l-22-52h-36l8 66h-36l-14-64h-22l-12-20H92z" fill="#262c27" stroke="#4a554c" stroke-width="2"/>
+    <path d="M130 8h34v16h-34z" fill="#1b1f1c"/><circle cx="147" cy="14" r="4" fill="#ff5436"/>
+    <path d="M95 36h62v8H95zm0 14h62v6H95z" fill="#111412"/>
+  </svg>
+  <div id="muzzle"></div>
+
+  <div id="cross"><i></i><i></i><i></i><i></i><b></b></div>
+  <div id="hitmarker"><i></i><i></i></div>
+  <div id="dmgDir"><i></i></div>
+
+  <div id="topbar">
+    <button id="btnExit">✕</button>
+    <div id="compass" hidden></div>
+    <div id="score" dir="rtl"></div>
+  </div>
+  <div id="feed" dir="rtl"></div>
+  <div id="banner" dir="rtl"></div>
+
+  <div id="hp"><span>HP</span><div class="bar"><div id="hpFill"></div></div><strong id="hpText">200</strong></div>
+  <div id="gunInfo">
+    <div><strong id="ammo">30</strong><small>/ ∞ · AR</small></div>
+    <div id="heat"><span id="heatLabel">HEAT</span><div class="bar"><div id="heatFill"></div></div></div>
+  </div>
+  <div id="reloadBar" hidden><div></div></div>
+
+  <button id="btnFire" class="pad">FIRE</button>
+  <button id="btnAim" class="pad">AIM</button>
+  <button id="btnReload" class="pad">RELOAD</button>
+
+  <button id="btnRescan" class="pad">RE-SCAN</button>
+  <button id="bodyBadge" dir="rtl">BODY …</button>
+
+  <div id="tools" dir="rtl">
+    <button id="btnCapture">LOCK TARGET</button>
+    <label id="enemyLabel"><input type="checkbox" id="enemyFire" checked> العدو يرد</label>
+  </div>
+  <div id="scanPanel" dir="rtl">
+    <div id="scanList"></div>
+    <p id="scanStatus"></p>
+    <button id="btnFight">ابدأ القتال</button>
+  </div>
+
+  <div id="camError" dir="rtl" hidden>
+    <p id="camErrorText"></p>
+    <button id="btnCamRetry">إعادة المحاولة</button>
+    <small>يمكنك متابعة التدريب بدون كاميرا بإغلاق هذه الرسالة.</small>
+    <button onclick="this.parentNode.hidden=true">إغلاق</button>
+  </div>
+</section>
+
+<div id="rotate"><div>⟳</div><p>أدر هاتفك إلى الوضع العرضي</p></div>
+<div id="netStatus" hidden></div>
+<div id="toast" role="status" hidden></div>
+
+<script src="js/config.js"></script>
+<script src="js/room.js"></script>
+<script src="js/net.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/vision.js"></script>
+<script src="js/body.js"></script>
+<script src="js/game.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>
